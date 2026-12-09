@@ -8,7 +8,7 @@ export default function Settings() {
   const { theme, setTheme, logout } = useApp();
   return (
     <>
-      <header className="hero"><h1 style={{ fontSize: 22 }}>Ajustes</h1><p style={{ opacity: 0.85 }}>Livros, categorias, recorrências, dados e acesso para IA.</p></header>
+      <header className="hero"><h1 style={{ fontSize: 24, fontWeight: 900 }}>Ajustes</h1><p className="muted">Livros, favoritos, categorias, recorrências, dados e acesso para IA.</p></header>
       <Section title="Aparência">
         <div className="seg">
           {[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => (
@@ -17,6 +17,7 @@ export default function Settings() {
         </div>
       </Section>
       <Ledgers />
+      <Favorites />
       <Categories />
       <Recurrences />
       <Data />
@@ -276,5 +277,61 @@ function AiAccess() {
         ))}
       </div>
     </Section>
+  );
+}
+
+// ---------- favoritos ----------
+function Favorites() {
+  const { reload, categories, accounts } = useApp();
+  const { data } = useFetch('/favorites');
+  const [edit, setEdit] = useState(null);
+  return (
+    <Section title="Favoritos" action={<button className="btn small" onClick={() => setEdit({})}>+ Novo</button>}>
+      <div className="list">
+        {(data || []).length === 0 && <div className="sub" style={{ padding: 16, textAlign: 'center' }}>Crie atalhos para lançar com um toque (ex.: Café, Ônibus).</div>}
+        {(data || []).map((f) => (
+          <button key={f.id} className="item" onClick={() => setEdit(f)}>
+            <Bubble icon={f.category_icon || '⭐'} color={f.category_color} />
+            <div className="grow">
+              <div className="title">{f.name}</div>
+              <div className="sub">{f.category_name || 'Sem categoria'}{f.account_name ? ` · ${f.account_name}` : ''}</div>
+            </div>
+            <b className={'num ' + (f.type === 'income' ? 'income' : 'expense')}>{f.amount != null ? money(f.amount) : 'livre'}</b>
+          </button>
+        ))}
+      </div>
+      {edit && <FavoriteSheet fav={edit} categories={categories} accounts={accounts} onClose={() => setEdit(null)} onDone={reload} />}
+    </Section>
+  );
+}
+
+function FavoriteSheet({ fav, categories, accounts, onClose, onDone }) {
+  const isNew = !fav.id;
+  const [f, setF] = useState({ name: fav.name || '', type: fav.type || 'expense', amount: fav.amount != null ? String(fav.amount).replace('.', ',') : '', category: fav.category_id ?? '', account: fav.account_id ?? '' });
+  const [busy, run] = useAction();
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const cats = categories.filter((c) => c.kind === f.type && !c.archived);
+  const save = () =>
+    run(async () => {
+      if (!f.name.trim()) throw new Error('Dê um nome ao favorito.');
+      const body = { name: f.name, type: f.type, amount: f.amount === '' ? null : Number(f.amount.replace(',', '.')), category: f.category === '' ? null : Number(f.category), account: f.account === '' ? null : Number(f.account) };
+      if (isNew) await api('/favorites', { method: 'POST', body });
+      else await api(`/favorites/${fav.id}`, { method: 'PATCH', body });
+      onDone();
+      onClose();
+    }, 'Favorito salvo');
+  const del = () => window.confirm('Excluir este favorito?') && run(async () => { await api(`/favorites/${fav.id}`, { method: 'DELETE' }); onDone(); onClose(); }, 'Favorito excluído');
+  return (
+    <Sheet title={isNew ? 'Novo favorito' : fav.name} onClose={onClose} footer={<>{!isNew && <button className="btn danger" onClick={del} disabled={busy}>Excluir</button>}<button className="btn primary grow" onClick={save} disabled={busy}>Salvar</button></>}>
+      <div className="stack">
+        <div className="seg">{[['expense', 'Despesa'], ['income', 'Receita']].map(([k, l]) => <button key={k} className={f.type === k ? 'on' : ''} onClick={() => { set('type', k); set('category', ''); }}>{l}</button>)}</div>
+        <div><label className="f">Nome</label><input className="input" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex.: Café da manhã" /></div>
+        <div><label className="f">Valor fixo (vazio = perguntar na hora)</label><input className="input" inputMode="decimal" value={f.amount} onChange={(e) => set('amount', e.target.value.replace(/[^\d,]/g, ''))} placeholder="0,00" /></div>
+        <div className="two">
+          <div><label className="f">Categoria</label><select className="input" value={f.category} onChange={(e) => set('category', e.target.value)}><option value="">Sem categoria</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></div>
+          <div><label className="f">Conta</label><select className="input" value={f.account} onChange={(e) => set('account', e.target.value)}><option value="">Padrão</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.icon} {a.name}</option>)}</select></div>
+        </div>
+      </div>
+    </Sheet>
   );
 }

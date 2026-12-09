@@ -22,10 +22,11 @@ Com Docker: `docker compose up -d` (o banco fica no volume `fluxo-data`). Config
 ## O que tem
 
 - **Lançamentos**: despesa e receita, lista por dia, calendário mensal, busca, vários livros (ex.: Pessoal, Viagem).
-- **Contas**: saldo por conta, patrimônio, transferências (com taxa) e ajuste de saldo.
+- **Favoritos**: atalhos de lançamento com um toque (ex.: Café, Ônibus), com valor fixo ou livre; dá para salvar um lançamento como favorito direto na tela de novo lançamento.
+- **Contas**: saldo por conta, abas Total/Ativos/Passivos, gráfico de evolução do patrimônio (30 dias ou 12 meses), transferências (com taxa) e ajuste de saldo.
 - **Reembolsos**: parcial ou total; o gasto líquido e o saldo da conta se ajustam.
 - **Orçamento**: total do mês e por categoria, com barra de progresso.
-- **Estatísticas**: pizza por categoria e barras por dia ou mês, por mês ou ano.
+- **Estatísticas**: pizza por categoria e barras por dia ou mês, com seletor de período: semana, mês, ano, tudo ou datas livres.
 - **Recorrências**: assinaturas, salário, aluguel; os lançamentos vencidos são gerados sozinhos.
 - **Dados**: exportar CSV, backup e restauração em JSON, importar CSV.
 - **Acesso para IA**: tokens de leitura ou escrita, MCP e API.
@@ -55,8 +56,9 @@ Ferramentas expostas:
 | Leitura | Escrita (só token de escrita) |
 |---|---|
 | `get_overview`, `list_accounts`, `list_categories`, `list_ledgers` | `add_transaction`, `add_transactions` (vários, tudo ou nada) |
-| `search_transactions`, `get_summary` | `update_transaction`, `delete_transaction` |
-| `get_budget_status`, `list_recurring` | `transfer_between_accounts`, `add_reimbursement`, `adjust_balance` |
+| `search_transactions`, `get_summary`, `get_networth_history` | `update_transaction`, `delete_transaction` |
+| `get_budget_status`, `list_recurring`, `list_favorites` | `transfer_between_accounts`, `add_reimbursement`, `adjust_balance` |
+| | `use_favorite`, `create_favorite` |
 | | `set_budget`, `create_category`, `create_account`, `add_recurring`, `delete_recurring` |
 
 Dá para pedir coisas como "lança 42,90 de mercado no Banco, ontem" ou "quanto gastei com lazer este mês?". Categorias e contas aceitam nome sem acento ou parcial; se não achar, a IA recebe a lista de opções válidas. Lançamentos feitos pela IA ficam marcados com a etiqueta **IA**.

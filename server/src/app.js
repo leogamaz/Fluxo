@@ -10,6 +10,7 @@ import * as stats from './services/stats.js';
 import * as bud from './services/budgets.js';
 import * as io from './services/io.js';
 import * as auth from './services/auth.js';
+import * as fav from './services/favorites.js';
 import { mountMcp } from './mcp.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,8 +59,8 @@ export function createApp(db) {
         'GET /me', 'GET|POST|PATCH|DELETE /ledgers', 'GET|POST|PATCH|DELETE /accounts', 'GET|POST|PATCH|DELETE /categories',
         'GET|POST /transactions', 'POST /transactions/bulk', 'GET|PATCH|DELETE /transactions/:id', 'POST /transactions/:id/reimbursements',
         'DELETE /reimbursements/:id', 'GET|POST /transfers', 'DELETE /transfers/:id', 'GET|POST /adjustments', 'DELETE /adjustments/:id',
-        'GET /budgets', 'PUT /budgets', 'GET|POST|PATCH|DELETE /recurrences', 'POST /recurrences/run',
-        'GET /stats/summary|categories|series|calendar|overview', 'GET /export/json|csv', 'POST /import/json|csv',
+        'GET /budgets', 'PUT /budgets', 'GET|POST|PATCH|DELETE /favorites', 'POST /favorites/:id/use', 'GET|POST|PATCH|DELETE /recurrences', 'POST /recurrences/run',
+        'GET /stats/summary|categories|series|calendar|overview|networth', 'GET /export/json|csv', 'POST /import/json|csv',
         'GET|POST|DELETE /tokens', 'GET|PUT /settings', 'MCP: POST /mcp',
       ],
     }),
@@ -109,6 +110,13 @@ export function createApp(db) {
   api.get('/budgets', read, (q, res) => res.json(bud.budgetStatus(db, q.query)));
   api.put('/budgets', write, (q, res) => res.json(bud.setBudget(db, q.body)));
 
+  // ---- favoritos ----
+  api.get('/favorites', read, (_q, res) => res.json(fav.listFavorites(db)));
+  api.post('/favorites', write, (q, res) => res.status(201).json(fav.createFavorite(db, q.body)));
+  api.patch('/favorites/:id', write, (q, res) => res.json(fav.updateFavorite(db, id(q), q.body)));
+  api.delete('/favorites/:id', write, (q, res) => res.json(fav.deleteFavorite(db, id(q))));
+  api.post('/favorites/:id/use', write, (q, res) => res.status(201).json(fav.useFavorite(db, id(q), q.body || {}, { source: src(q) })));
+
   // ---- recorrências ----
   api.get('/recurrences', read, (_q, res) => res.json(bud.listRecurrences(db)));
   api.post('/recurrences', write, (q, res) => res.status(201).json(bud.createRecurrence(db, q.body)));
@@ -122,6 +130,7 @@ export function createApp(db) {
   api.get('/stats/series', read, (q, res) => res.json(stats.series(db, q.query)));
   api.get('/stats/calendar', read, (q, res) => res.json(stats.calendar(db, q.query)));
   api.get('/stats/overview', read, (_q, res) => res.json(stats.overview(db)));
+  api.get('/stats/networth', read, (q, res) => res.json(stats.networth(db, q.query)));
 
   // ---- exportar / importar ----
   api.get('/export/json', read, (_q, res) => {

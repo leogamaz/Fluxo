@@ -1,6 +1,7 @@
 // Componentes compartilhados: contexto do app, Sheet, MonthNav, etc.
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { api, monthLabel, shiftMonth } from './api.js';
+import { I, Mascot } from './icons.jsx';
 
 export const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -35,7 +36,7 @@ export function Sheet({ title, onClose, children, footer }) {
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-head">
           <h2>{title}</h2>
-          <button className="btn small" onClick={onClose} aria-label="Fechar">✕</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Fechar"><I.close width={18} height={18} /></button>
         </div>
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-foot">{footer}</div>}
@@ -47,9 +48,9 @@ export function Sheet({ title, onClose, children, footer }) {
 export function MonthNav({ month, onChange }) {
   return (
     <div className="month-nav">
-      <button onClick={() => onChange(shiftMonth(month, -1))} aria-label="Mês anterior">‹</button>
+      <button onClick={() => onChange(shiftMonth(month, -1))} aria-label="Mês anterior"><I.left /></button>
       <span className="label">{monthLabel(month)}</span>
-      <button onClick={() => onChange(shiftMonth(month, 1))} aria-label="Próximo mês">›</button>
+      <button onClick={() => onChange(shiftMonth(month, 1))} aria-label="Próximo mês"><I.right /></button>
     </div>
   );
 }
@@ -66,11 +67,11 @@ export function Loading() {
   return <div className="spinner">Carregando…</div>;
 }
 
-export function Empty({ icon = '🫥', children }) {
+export function Empty({ mood = 'sleepy', children }) {
   return (
     <div className="empty">
-      <div className="big">{icon}</div>
-      {children}
+      <div className="mascot"><Mascot mood={mood} size={104} /></div>
+      <div>{children}</div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, money, todayStr } from './api.js';
 import { Sheet, useApp, useAction } from './ui.jsx';
+import { I } from './icons.jsx';
 
 const SOURCES = { mcp: 'IA (MCP)', api: 'API', recurring: 'Recorrência', import: 'Importação' };
 const cleanAmount = (s) => {
@@ -26,6 +27,7 @@ export default function TxSheet({ init, onClose }) {
   const [note, setNote] = useState(tx?.note || '');
   const [ledgerId, setLedgerId] = useState(tx?.ledger_id ?? ledger);
   const [reimb, setReimb] = useState('');
+  const [saveFav, setSaveFav] = useState(false);
   const [busy, run] = useAction();
 
   const isTransfer = type === 'transfer';
@@ -42,6 +44,7 @@ export default function TxSheet({ init, onClose }) {
         const body = { type, amount: value, category: categoryId, account: accountId, ledger: ledgerId, note, date: tx && date === tx.date ? `${date}T${tx.time}` : date };
         if (tx) await api(`/transactions/${tx.id}`, { method: 'PATCH', body });
         else await api('/transactions', { method: 'POST', body });
+        if (saveFav && !tx) await api('/favorites', { method: 'POST', body: { name: note.trim() || cats.find((c) => c.id === categoryId)?.name || 'Favorito', type, amount: value, category: categoryId, account: accountId, note } });
       }
       reload();
       onClose();
@@ -170,7 +173,12 @@ export default function TxSheet({ init, onClose }) {
           <label className="f">Nota</label>
           <input className="input" placeholder="Ex.: almoço com a equipe" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
         </div>
-
+        {!tx && !isTransfer && (
+          <label className="row" style={{ gap: 8, fontWeight: 700 }}>
+            <input type="checkbox" checked={saveFav} onChange={(e) => setSaveFav(e.target.checked)} />
+            <I.star width={16} height={16} /> Salvar como favorito
+          </label>
+        )}
 
         {tx && tx.type === 'expense' && (
           <div className="card pad-card stack">

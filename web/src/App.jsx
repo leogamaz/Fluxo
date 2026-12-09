@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getToken, setToken, clearToken, thisMonth } from './api.js';
 import { AppCtx, Loading } from './ui.jsx';
+import { I, Mascot } from './icons.jsx';
 import TxSheet from './TxSheet.jsx';
 import Home from './pages/Home.jsx';
 import Stats from './pages/Stats.jsx';
@@ -9,11 +10,11 @@ import Accounts from './pages/Accounts.jsx';
 import Settings from './pages/Settings.jsx';
 
 const TABS = [
-  ['home', '🧾', 'Lançamentos'],
-  ['stats', '📊', 'Estatísticas'],
-  ['budget', '🎯', 'Orçamento'],
-  ['accounts', '👛', 'Contas'],
-  ['settings', '⚙️', 'Ajustes'],
+  ['home', I.list, 'Lançamentos'],
+  ['stats', I.chart, 'Estatísticas'],
+  ['budget', I.target, 'Orçamento'],
+  ['accounts', I.wallet, 'Contas'],
+  ['settings', I.sliders, 'Ajustes'],
 ];
 
 export default function App() {
@@ -48,7 +49,7 @@ function Login({ onDone }) {
   return (
     <div className="login">
       <form className="card stack" onSubmit={submit}>
-        <img className="logo" src="/icon-192.png" alt="" />
+        <div className="mascot"><Mascot mood="happy" size={96} /></div>
         <h1>Fluxo</h1>
         <p className="muted">Cole o token de acesso. Na primeira execução ele aparece no terminal do servidor e no arquivo <code>data/admin-token.txt</code>.</p>
         <input className="input" type="password" autoComplete="off" placeholder="flx_…" value={token} onChange={(e) => setTok(e.target.value)} autoFocus />
@@ -123,12 +124,12 @@ function Main({ onLogout }) {
     <AppCtx.Provider value={ctx}>
       <div className="app">
         <main className="page"><Page /></main>
-        {tab !== 'settings' && <button className="fab" aria-label="Novo lançamento" onClick={() => setTxInit({})}>+</button>}
+        {tab !== 'settings' && <button className="fab" aria-label="Novo lançamento" onClick={() => setTxInit({})}><I.plus width={28} height={28} /></button>}
         <nav className="nav">
           <div className="nav-inner">
-            {TABS.map(([k, ic, label]) => (
+            {TABS.map(([k, Ic, label]) => (
               <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-                <span className="ic">{ic}</span>{label}
+                <span className="ic"><Ic width={22} height={22} /></span>{label}
               </button>
             ))}
           </div>

@@ -8,6 +8,7 @@ import * as txs from './services/transactions.js';
 import * as stats from './services/stats.js';
 import * as bud from './services/budgets.js';
 import { verifyToken } from './services/auth.js';
+import * as fav from './services/favorites.js';
 
 const text = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
 const fail = (e) => {
@@ -147,6 +148,16 @@ export function buildMcpServer(db, auth) {
   server.registerTool('list_recurring', { title: 'Listar recorrências', description: 'Lista lançamentos recorrentes (assinaturas, salário, aluguel...).', inputSchema: z.object({}), annotations: RO },
     safe(() => bud.listRecurrences(db).map((r) => ({ id: r.id, type: r.type, amount: r.amount, category: r.category_name, account: r.account_name, frequency: r.frequency, every: r.every, next_date: r.next_date, end_date: r.end_date, active: !!r.active, note: r.note }))));
 
+  server.registerTool('list_favorites', { title: 'Listar favoritos', description: 'Lista os favoritos: modelos de lançamento que o usuário repete (ex.: "Café", "Ônibus"), com valor fixo ou não.', inputSchema: z.object({}), annotations: RO },
+    safe(() => fav.listFavorites(db).map((f) => ({ id: f.id, name: f.name, type: f.type, amount: f.amount, category: f.category_name, account: f.account_name, note: f.note || undefined }))));
+
+  server.registerTool('get_networth_history', {
+    title: 'Evolução do patrimônio',
+    description: 'Patrimônio (ativos, passivos e total) ao longo do tempo: por dia (últimos N dias) ou por mês (últimos N meses).',
+    inputSchema: z.object({ granularity: z.enum(['day', 'month']).optional(), days: z.number().int().min(7).max(366).optional(), months: z.number().int().min(2).max(60).optional() }),
+    annotations: RO,
+  }, safe((a) => stats.networth(db, a).items.map((i) => ({ date: i.date, assets: i.assets, debts: i.debts, net: i.net }))));
+
   if (!canWrite) return server;
 
   // ---------- escrita ----------
@@ -221,6 +232,18 @@ export function buildMcpServer(db, auth) {
     const acc = core.createAccount(db, { ...a, initial: a.initial_balance });
     return { id: acc.id, name: acc.name, balance: acc.balance };
   }));
+
+  server.registerTool('use_favorite', {
+    title: 'Lançar um favorito',
+    description: 'Lança um favorito agora (ou na data informada). Se o favorito não tem valor fixo, informe amount.',
+    inputSchema: z.object({ id: z.number().int().describe('id do favorito (veja list_favorites)'), amount: amount.optional(), date: when, account: accountArg, note: z.string().optional() }),
+  }, safe(({ id, ...rest }) => brief(fav.useFavorite(db, id, rest, { source: 'mcp' }))));
+
+  server.registerTool('create_favorite', {
+    title: 'Criar favorito',
+    description: 'Cria um favorito (modelo de lançamento). O valor é opcional.',
+    inputSchema: z.object({ name: z.string(), type: z.enum(['expense', 'income']), amount: amount.optional(), category: z.string().optional(), account: z.string().optional(), note: z.string().optional() }),
+  }, safe((a) => fav.createFavorite(db, a)));
 
   server.registerTool('add_recurring', {
     title: 'Criar recorrência',

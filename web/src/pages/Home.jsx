@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api, money, moneyShort, qs, dayLabel, weekday, todayStr } from '../api.js';
 import { useApp, useFetch, MonthNav, Bubble, Loading, Empty, Sheet, useAction } from '../ui.jsx';
+import { I } from '../icons.jsx';
 
 export default function Home() {
   const { ledgers, ledger, setLedger, month, setMonth, openTx } = useApp();
@@ -13,6 +14,8 @@ export default function Home() {
   const summary = useFetch(`/stats/summary${qs({ ledger, month })}`);
   const txs = useFetch(`/transactions${qs({ ledger, month, q: q || undefined, limit: 1000 })}`);
   const trf = useFetch(`/transfers${qs({ month })}`);
+  const favs = useFetch('/favorites');
+  const [fav, setFav] = useState(null);
   const cal = useFetch(view === 'calendar' ? `/stats/calendar${qs({ ledger, month })}` : null);
 
   const groups = useMemo(() => {
@@ -38,7 +41,7 @@ export default function Home() {
                 {ledgers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             )}
-            <button className="icon-btn" aria-label="Buscar" onClick={() => { setSearching(!searching); setQ(''); }}>🔍</button>
+            <button className="icon-btn" aria-label="Buscar" onClick={() => { setSearching(!searching); setQ(''); }}><I.search width={20} height={20} /></button>
           </div>
         </div>
         <div className="sum-grid">
@@ -55,12 +58,27 @@ export default function Home() {
         )}
       </header>
 
+      {(favs.data || []).length > 0 && (
+        <>
+          <h3 className="section-title" style={{ marginBottom: 6 }}>Favoritos</h3>
+          <div className="scroll-x">
+            {favs.data.map((f) => (
+              <button key={f.id} className="fav" onClick={() => setFav(f)}>
+                <span className="st"><I.star width={15} height={15} fill="currentColor" /></span>
+                <span><b className="ellipsis" style={{ maxWidth: 120 }}>{f.name}</b><small className="num">{f.amount != null ? money(f.amount) : 'valor livre'}</small></span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {fav && <FavSheet fav={fav} onClose={() => setFav(null)} />}
+
       {view === 'calendar' && <Calendar month={month} data={cal.data} day={day} onPick={(d) => setDay(day === d ? null : d)} onAdd={(d) => openTx({ date: d })} />}
 
       {txs.loading && !txs.data ? <Loading /> : null}
-      {txs.error && <Empty icon="⚠️">{txs.error.message}</Empty>}
+      {txs.error && <Empty mood="wow">{txs.error.message}</Empty>}
       {!txs.loading && !txs.error && groups.length === 0 && (
-        <Empty icon="🪙">
+        <Empty>
           {q ? 'Nada encontrado para essa busca.' : day ? 'Sem lançamentos neste dia.' : 'Nenhum lançamento neste mês.'}
           {!q && <div style={{ marginTop: 12 }}><button className="btn primary" onClick={() => openTx(day ? { date: day } : {})}>Adicionar lançamento</button></div>}
         </Empty>
@@ -112,7 +130,7 @@ function TxRow({ t, onClick }) {
 function TransferRow({ t, onClick }) {
   return (
     <button className="item" onClick={onClick}>
-      <Bubble icon="🔄" color="#6366f1" />
+      <Bubble icon="🔄" color="#14866f" />
       <div className="grow">
         <div className="title">Transferência</div>
         <div className="sub ellipsis">{t.from_name} → {t.to_name}{t.note ? ` · ${t.note}` : ''}</div>
@@ -165,5 +183,28 @@ function Calendar({ month, data, day, onPick, onAdd }) {
       </div>
       <p className="muted" style={{ fontSize: 12, marginTop: 8, textAlign: 'center' }}>Toque num dia para filtrar · toque duplo para lançar nele</p>
     </div>
+  );
+}
+
+/** Lança um favorito com um toque; se não tem valor fixo, pede o valor. */
+function FavSheet({ fav, onClose }) {
+  const { reload } = useApp();
+  const [busy, run] = useAction();
+  const [amount, setAmount] = useState(fav.amount != null ? String(fav.amount).replace('.', ',') : '');
+  const go = () =>
+    run(async () => {
+      const v = Number(amount.replace(',', '.'));
+      if (!(v > 0)) throw new Error('Informe o valor.');
+      await api(`/favorites/${fav.id}/use`, { method: 'POST', body: { amount: v } });
+      reload();
+      onClose();
+    }, `${fav.name} lançado`);
+  return (
+    <Sheet title={fav.name} onClose={onClose} footer={<button className="btn primary block" onClick={go} disabled={busy}>Lançar agora</button>}>
+      <div className="amount-box">
+        <input inputMode="decimal" placeholder="0,00" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d,]/g, ''))} className={fav.type === 'expense' ? 'expense' : 'income'} />
+        <small>{fav.category_name || 'Sem categoria'}{fav.account_name ? ` · ${fav.account_name}` : ''}</small>
+      </div>
+    </Sheet>
   );
 }

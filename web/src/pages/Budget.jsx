@@ -20,18 +20,18 @@ export default function Budget() {
       <header className="hero">
         <div className="hero-top"><MonthNav month={month} onChange={setMonth} /></div>
         <div style={{ marginTop: 18 }}>
-          <div style={{ opacity: 0.85, fontSize: 13 }}>{total.budget > 0 ? (total.remaining >= 0 ? 'Restante do orçamento' : 'Estourou o orçamento em') : 'Gasto no mês'}</div>
-          <div className="num" style={{ fontSize: 34, fontWeight: 750 }}>{money(total.budget > 0 ? Math.abs(total.remaining) : total.spent)}</div>
+          <div className="hero-label">{total.budget > 0 ? (total.remaining >= 0 ? 'Restante do orçamento' : 'Estourou o orçamento em') : 'Gasto no mês'}</div>
+          <div className="hero-big num">{money(total.budget > 0 ? Math.abs(total.remaining) : total.spent)}</div>
           {total.budget > 0 && (
             <>
-              <div className={'bar' + barClass(total)} style={{ marginTop: 10, background: 'rgba(255,255,255,.25)' }}><i style={{ width: `${Math.min(100, total.pct)}%`, background: total.over ? '#ffb4b4' : '#fff' }} /></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginTop: 6, opacity: 0.9 }}>
+              <div className={'bar' + barClass(total)} style={{ marginTop: 10 }}><i style={{ width: `${Math.min(100, total.pct)}%` }} /></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginTop: 6 }} className="muted">
                 <span>Gasto {money(total.spent)} ({pctText(total.pct)})</span><span>Orçamento {money(total.budget)}</span>
               </div>
             </>
           )}
         </div>
-        <button className="btn small" style={{ marginTop: 14, background: 'rgba(255,255,255,.18)', color: '#fff' }} onClick={() => setEdit({ amount: total.budget || '' })}>
+        <button className="btn small" style={{ marginTop: 14, background: 'var(--card)' }} onClick={() => setEdit({ amount: total.budget || '' })}>
           {total.budget > 0 ? 'Alterar orçamento total' : 'Definir orçamento total'}
         </button>
       </header>

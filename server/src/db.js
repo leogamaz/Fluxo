@@ -30,6 +30,16 @@ CREATE TABLE IF NOT EXISTS categories (
   archived INTEGER NOT NULL DEFAULT 0,
   sort INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS favorites (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('expense','income')),
+  amount_cents INTEGER CHECK (amount_cents IS NULL OR amount_cents > 0),
+  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  note TEXT NOT NULL DEFAULT '',
+  sort INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS recurrences (
   id INTEGER PRIMARY KEY,
   ledger_id INTEGER NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
@@ -115,6 +125,7 @@ export const DATA_TABLES = [
   'ledgers',
   'accounts',
   'categories',
+  'favorites',
   'recurrences',
   'transactions',
   'reimbursements',

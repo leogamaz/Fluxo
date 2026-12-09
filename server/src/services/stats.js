@@ -1,5 +1,5 @@
 // Estatísticas: resumo, por categoria, séries diárias/mensais, calendário e visão geral de contas.
-import { bad, resolveRange, addDays, addMonths } from '../util.js';
+import { bad, resolveRange, addDays, addMonths, todayLocal, currentMonth, monthRange } from '../util.js';
 import { resolveLedger, listAccounts } from './core.js';
 
 // Despesa líquida = valor − reembolsos; receita = valor.
@@ -83,8 +83,14 @@ export function series(db, f = {}) {
     for (let d = from, g = 0; d <= to && g < 800; d = addDays(d, 1), g++) out.push(row(map.get(d), d));
   } else if (rows.length) {
     const periods = rows.map((r) => r.period).sort();
-    const first = from === '0000-01-01' ? periods[0] : from.slice(0, 7);
-    const last = to === '9999-12-31' ? periods[periods.length - 1] : to.slice(0, 7);
+    let first = from.slice(0, 7);
+    let last = to.slice(0, 7);
+    const span = (Number(last.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + Number(last.slice(5)) - Number(first.slice(5));
+    if (span > 36) {
+      // intervalo muito largo ("tudo"): mostra só de onde há dados até onde há dados
+      if (first < periods[0]) first = periods[0];
+      if (last > periods[periods.length - 1]) last = periods[periods.length - 1];
+    }
     for (let m = first, g = 0; m <= last && g < 240; m = addMonths(m + '-01', 1).slice(0, 7), g++) out.push(row(map.get(m), m));
   }
   return { granularity: gran, from, to, items: out };
@@ -114,4 +120,54 @@ export function overview(db) {
     debts: debts / 100,
     net_worth: (assets + debts) / 100,
   };
+}
+
+/**
+ * Evolução do patrimônio: ativos (contas com saldo positivo), passivos (saldo negativo) e total,
+ * considerando só contas marcadas para somar. granularity=day (últimos `days`) ou month (últimos `months`).
+ */
+export function networth(db, f = {}) {
+  const gran = f.granularity === 'month' ? 'month' : 'day';
+  const clamp = (v, lo, hi, d) => Math.min(Math.max(Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : d, lo), hi);
+  const today = todayLocal();
+  const dates = [];
+  if (gran === 'day') {
+    const days = clamp(f.days, 7, 366, 30);
+    for (let i = days - 1; i >= 0; i--) dates.push(addDays(today, -i));
+  } else {
+    const months = clamp(f.months, 2, 60, 12);
+    const cur = currentMonth();
+    for (let i = months - 1; i >= 0; i--) {
+      const m = addMonths(cur + '-01', -i).slice(0, 7);
+      const end = monthRange(m).to;
+      dates.push(end > today ? today : end);
+    }
+  }
+  const accs = db.prepare('SELECT id, initial_cents FROM accounts WHERE include_in_total = 1').all();
+  const bal = new Map(accs.map((a) => [a.id, a.initial_cents]));
+  const events = db
+    .prepare(
+      `SELECT account_id AS a, substr(occurred_at,1,10) AS d, CASE type WHEN 'income' THEN amount_cents ELSE -amount_cents END AS v FROM transactions
+       UNION ALL SELECT account_id, substr(occurred_at,1,10), amount_cents FROM reimbursements
+       UNION ALL SELECT from_account_id, substr(occurred_at,1,10), -(amount_cents + fee_cents) FROM transfers
+       UNION ALL SELECT to_account_id, substr(occurred_at,1,10), amount_cents FROM transfers
+       UNION ALL SELECT account_id, substr(occurred_at,1,10), delta_cents FROM adjustments`,
+    )
+    .all()
+    .filter((e) => bal.has(e.a))
+    .sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : 0));
+  let i = 0;
+  const items = dates.map((date, idx) => {
+    // o último ponto é "agora": inclui também lançamentos com data futura, igual ao saldo das contas
+    const last = idx === dates.length - 1;
+    while (i < events.length && (last || events[i].d <= date)) {
+      bal.set(events[i].a, bal.get(events[i].a) + events[i].v);
+      i++;
+    }
+    let assets = 0;
+    let debts = 0;
+    for (const v of bal.values()) (v >= 0 ? (assets += v) : (debts += v));
+    return { date, assets_cents: assets, debts_cents: debts, net_cents: assets + debts, assets: assets / 100, debts: debts / 100, net: (assets + debts) / 100 };
+  });
+  return { granularity: gran, items };
 }

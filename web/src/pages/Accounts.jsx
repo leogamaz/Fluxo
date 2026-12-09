@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { api, money } from '../api.js';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { moneyShort, monthShort } from '../api.js';
 import { useApp, useFetch, Bubble, Loading, Sheet, ColorPicker, useAction } from '../ui.jsx';
+import { I } from '../icons.jsx';
 
 const KINDS = [['cash', 'Dinheiro'], ['bank', 'Conta bancária'], ['card', 'Cartão'], ['invest', 'Investimento'], ['other', 'Outro']];
 
@@ -8,23 +11,55 @@ export default function Accounts() {
   const { openTx } = useApp();
   const { data, loading } = useFetch('/stats/overview');
   const [edit, setEdit] = useState(null);
+  const [tab, setTab] = useState('total');
+  const [gran, setGran] = useState('day');
+  const nw = useFetch(`/stats/networth${gran === 'day' ? '?granularity=day&days=30' : '?granularity=month&months=12'}`);
   if (loading && !data) return <Loading />;
+  const accs = data.accounts.filter((a) => (tab === 'assets' ? a.balance >= 0 : tab === 'debts' ? a.balance < 0 : true));
+  const big = tab === 'assets' ? data.assets : tab === 'debts' ? data.debts : data.net_worth;
+  const label = tab === 'assets' ? 'Ativos' : tab === 'debts' ? 'Passivos' : 'Patrimônio líquido';
+  const key = tab === 'assets' ? 'assets' : tab === 'debts' ? 'debts' : 'net';
+  const pts = (nw.data?.items || []).map((i) => ({ label: gran === 'day' ? i.date.slice(8) + '/' + i.date.slice(5, 7) : monthShort(i.date.slice(0, 7)), value: i[key] }));
+  const color = key === 'debts' ? 'var(--expense)' : 'var(--primary)';
   return (
     <>
       <header className="hero">
-        <div style={{ opacity: 0.85, fontSize: 13 }}>Patrimônio líquido</div>
-        <div className="num" style={{ fontSize: 34, fontWeight: 750 }}>{money(data.net_worth)}</div>
-        <div className="sum-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
-          <div className="sum-item"><small>Ativos</small><b className="num">{money(data.assets)}</b></div>
-          <div className="sum-item"><small>Dívidas</small><b className="num">{money(data.debts)}</b></div>
+        <div className="hero-label">{label}</div>
+        <div className="hero-big num">{money(big)}</div>
+        <div className="seg hero-seg">
+          {[['total', 'Total'], ['assets', 'Ativos'], ['debts', 'Passivos']].map(([k, l]) => (
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+          ))}
         </div>
       </header>
-      <div className="row pad" style={{ marginTop: 16 }}>
-        <button className="btn grow" onClick={() => openTx({ type: 'transfer' })}>🔄 Transferir</button>
-        <button className="btn grow" onClick={() => setEdit({})}>＋ Nova conta</button>
+
+      <div className="card" style={{ margin: 16, padding: '14px 8px 8px 0' }}>
+        <div className="row" style={{ padding: '0 8px 8px 16px' }}>
+          <b className="grow">Evolução</b>
+          <div className="seg" style={{ width: 160 }}>
+            <button className={gran === 'day' ? 'on' : ''} onClick={() => setGran('day')}>30 dias</button>
+            <button className={gran === 'month' ? 'on' : ''} onClick={() => setGran('month')}>12 meses</button>
+          </div>
+        </div>
+        <ResponsiveContainer width="100%" height={180}>
+          <AreaChart data={pts} margin={{ left: 0, right: 12, top: 6 }}>
+            <defs><linearGradient id="nwg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={color} stopOpacity={0.35} /><stop offset="100%" stopColor={color} stopOpacity={0} /></linearGradient></defs>
+            <CartesianGrid vertical={false} stroke="var(--line)" />
+            <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} stroke="var(--muted)" interval="preserveStartEnd" minTickGap={24} />
+            <YAxis tickLine={false} axisLine={false} fontSize={11} width={46} tickFormatter={moneyShort} stroke="var(--muted)" domain={["auto", "auto"]} />
+            <Tooltip formatter={(v) => money(v)} />
+            <Area type="monotone" dataKey="value" name={label} stroke={color} strokeWidth={2.5} fill="url(#nwg)" isAnimationActive={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+
+      <div className="row pad">
+        <button className="btn grow row" style={{ justifyContent: 'center' }} onClick={() => openTx({ type: 'transfer' })}><I.swap width={18} height={18} /> Transferir</button>
+        <button className="btn grow row" style={{ justifyContent: 'center' }} onClick={() => setEdit({})}><I.plus width={18} height={18} /> Nova conta</button>
       </div>
       <div className="list" style={{ margin: 16 }}>
-        {data.accounts.map((a) => (
+        {accs.length === 0 && <div className="sub" style={{ padding: 16, textAlign: 'center' }}>Nada por aqui.</div>}
+        {accs.map((a) => (
           <button key={a.id} className="item" onClick={() => setEdit(a)}>
             <Bubble icon={a.icon} color={a.color} />
             <div className="grow">

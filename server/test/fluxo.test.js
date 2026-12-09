@@ -178,6 +178,73 @@ test('apagar conta/categoria em uso arquiva em vez de apagar', async () => {
   assert.ok(!(await call('GET', '/api/v1/categories?kind=expense')).body.some((c) => c.id === cat.id));
 });
 
+test('favoritos: criar, lançar com e sem valor fixo, editar e apagar', async () => {
+  const f1 = await call('POST', '/api/v1/favorites', { name: 'Café', type: 'expense', amount: 6.5, category: 'Alimentação', account: 'Carteira', note: 'Padaria' });
+  assert.equal(f1.status, 201);
+  assert.equal(f1.body.amount_cents, 650);
+  const f2 = await call('POST', '/api/v1/favorites', { name: 'Uber', type: 'expense', category: 'Transporte' });
+  assert.equal(f2.body.amount, null);
+  assert.equal((await call('POST', '/api/v1/favorites', { name: '', type: 'expense' })).status, 400);
+
+  const used = await call('POST', `/api/v1/favorites/${f1.body.id}/use`, {});
+  assert.equal(used.status, 201);
+  assert.equal(used.body.amount_cents, 650);
+  assert.equal(used.body.category_name, 'Alimentação');
+  assert.equal(used.body.account_name, 'Carteira');
+  assert.equal(used.body.note, 'Padaria');
+
+  assert.equal((await call('POST', `/api/v1/favorites/${f2.body.id}/use`, {})).status, 400);
+  const u2 = await call('POST', `/api/v1/favorites/${f2.body.id}/use`, { amount: 18.4, date: '2026-12-01' });
+  assert.equal(u2.body.amount_cents, 1840);
+  assert.equal(u2.body.date, '2026-12-01');
+
+  const up = await call('PATCH', `/api/v1/favorites/${f2.body.id}`, { amount: 20, name: 'Corrida' });
+  assert.equal(up.body.amount_cents, 2000);
+  assert.equal(up.body.name, 'Corrida');
+  const cleared = await call('PATCH', `/api/v1/favorites/${f2.body.id}`, { amount: null });
+  assert.equal(cleared.body.amount, null);
+  assert.equal((await call('GET', '/api/v1/favorites')).body.length, 2);
+  assert.equal((await call('DELETE', `/api/v1/favorites/${f1.body.id}`)).status, 200);
+  assert.equal((await call('DELETE', `/api/v1/favorites/${f1.body.id}`)).status, 404);
+});
+
+test('patrimônio: série bate com o saldo atual e separa ativos de passivos', async () => {
+  await call('POST', '/api/v1/accounts', { name: 'Cartão X', kind: 'card', initial: -300 });
+  await call('POST', '/api/v1/accounts', { name: 'Poupança', kind: 'invest', initial: 1000 });
+  const ov = (await call('GET', '/api/v1/stats/overview')).body;
+  for (const q of ['granularity=day&days=30', 'granularity=month&months=12']) {
+    const nw = (await call('GET', `/api/v1/stats/networth?${q}`)).body;
+    const last = nw.items.at(-1);
+    assert.equal(last.net_cents, ov.net_worth_cents, q);
+    assert.equal(last.assets_cents, ov.assets_cents, q);
+    assert.equal(last.debts_cents, ov.debts_cents, q);
+    assert.ok(last.debts_cents <= -30000);
+  }
+  assert.equal((await call('GET', '/api/v1/stats/networth?days=30')).body.items.length, 30);
+  assert.equal((await call('GET', '/api/v1/stats/networth?granularity=month&months=6')).body.items.length, 6);
+  // histórico: um gasto de ontem não pode aparecer no ponto de anteontem
+  const t0 = (await call('GET', '/api/v1/stats/networth?days=7')).body.items;
+  const before = t0.at(-3).net_cents;
+  const d = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  await call('POST', '/api/v1/transactions', { type: 'income', amount: 50, date: d, account: 'Poupança' });
+  const t1 = (await call('GET', '/api/v1/stats/networth?days=7')).body.items;
+  assert.equal(t1.at(-3).net_cents, before);
+  assert.equal(t1.at(-1).net_cents, t0.at(-1).net_cents + 5000);
+});
+
+test('série mensal: ano mostra os 12 meses; "tudo" recorta aos dados', async () => {
+  const year = (await call('GET', '/api/v1/stats/series?granularity=month&from=2026-01-01&to=2026-12-31')).body;
+  assert.equal(year.items.length, 12);
+  const all = (await call('GET', '/api/v1/stats/series?granularity=month&from=1970-01-01&to=2100-12-31')).body;
+  assert.ok(all.items.length >= 1 && all.items.length < 40, String(all.items.length));
+  assert.ok(all.items[0].period >= '2026-01');
+});
+
+test('backup JSON inclui favoritos', async () => {
+  const b = (await call('GET', '/api/v1/export/json')).body;
+  assert.ok(Array.isArray(b.tables.favorites) && b.tables.favorites.length >= 1);
+});
+
 // ---------- MCP ----------
 async function mcp(method, params, token = writer, id = 1) {
   const res = await fetch(`${base}/mcp`, {
@@ -225,6 +292,21 @@ test('MCP: a IA lança, consulta, corrige e apaga', async () => {
 
   assert.ok(!(await tool('delete_transaction', { id: created.id })).isError);
   assert.equal((await tool('delete_transaction', { id: created.id })).isError, true);
+});
+
+test('MCP: favoritos e patrimônio', async () => {
+  const list = JSON.parse((await tool('list_favorites', {})).text);
+  assert.ok(list.length >= 1);
+  const fav = list.find((f) => f.amount != null) || list[0];
+  const r = await tool('use_favorite', { id: fav.id, amount: 12.34 });
+  assert.ok(!r.isError, r.text);
+  assert.equal(JSON.parse(r.text).source, 'mcp');
+  const nw = JSON.parse((await tool('get_networth_history', { granularity: 'month', months: 3 })).text);
+  assert.equal(nw.length, 3);
+  const created = await tool('create_favorite', { name: 'Pão', type: 'expense', amount: 4, category: 'Alimentação' });
+  assert.ok(!created.isError, created.text);
+  const ro = (await mcp('tools/list', {}, reader)).result.tools.map((t) => t.name);
+  assert.ok(ro.includes('list_favorites') && ro.includes('get_networth_history') && !ro.includes('use_favorite') && !ro.includes('create_favorite'));
 });
 
 test('MCP: token somente leitura não consegue escrever', async () => {
