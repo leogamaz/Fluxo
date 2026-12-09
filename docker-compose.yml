@@ -1,0 +1,11 @@
+services:
+  fluxo:
+    build: .
+    ports: ["3000:3000"]
+    volumes: ["fluxo-data:/data"]
+    environment:
+      FLUXO_TZ: America/Manaus
+      # FLUXO_TOKEN: troque-por-um-segredo-longo
+    restart: unless-stopped
+volumes:
+  fluxo-data:

@@ -1,0 +1,17 @@
+{
+  "name": "fluxo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Controle financeiro pessoal com API REST e servidor MCP para IA.",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "setup": "npm --prefix server install && npm --prefix web install && npm --prefix web run build",
+    "build": "npm --prefix web run build",
+    "start": "node server/src/index.js",
+    "dev": "node --watch server/src/index.js",
+    "dev:web": "npm --prefix web run dev",
+    "mcp": "node server/src/mcp-stdio.js",
+    "test": "npm --prefix server test",
+    "demo": "node server/scripts/demo-seed.js"
+  }
+}
